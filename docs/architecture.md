@@ -1,139 +1,140 @@
-# Architecture
+# Hands Architecture
 
-## Goal
+## 1. Purpose
 
-Hands is an independent realtime messaging platform for moving events between
-publishers and connected subscribers.
+Hands provides realtime messaging infrastructure for persistent client connections. Its architecture separates the latency-sensitive data plane from slower product and deployment management concerns.
 
-The initial architecture should remain deliberately small while the protocol,
-performance characteristics, and delivery guarantees are validated.
+## 2. Design principles
 
-## Responsibilities
+1. **Define semantics before distribution.** Delivery, ordering, replay, and reconnection behavior must be explicit on one node before clustering.
+2. **Protect the data path.** Realtime delivery must not synchronously depend on Geff, FauxPass, billing, or external control services.
+3. **Apply backpressure deliberately.** Slow consumers and hot channels must have observable, bounded behavior.
+4. **Remain independently deployable.** A developer should be able to run Hands without the wider product suite.
+5. **Measure before abstracting.** Connection memory, fan-out costs, and replay behavior should drive later architecture.
 
-Hands is expected to grow around concerns such as:
+## 3. Initial components
 
-- client connections
-- authentication and authorization
-- channels
-- publishing
-- subscriptions
-- message routing and fan-out
-- connection and presence state
-- horizontal scaling
-- message history and replay where required
-- delivery guarantees where appropriate
+### hands-protocol
 
-Not all of these belong in the first implementation.
+- Message envelopes
+- Authentication handshake
+- Subscribe and unsubscribe
+- Publish acknowledgements
+- Sequence and replay cursors
+- Error representation
+- Heartbeat and reconnection metadata
+- Protocol versioning
 
-## High-level model
+### hands-core
 
-```text
-Publisher
-    |
-    v
-Hands messaging core
-    |
-    +----> connected subscribers
-    |
-    +----> optional durable/history path
-    |
-    +----> durability-sensitive background work
-```
+- Connection identity and state
+- Channel and subscription state
+- Delivery sequencing
+- Backpressure policy
+- Session recovery rules
+- Authorization interfaces
 
-The realtime data plane belongs to Hands. It should remain specialized for low-latency,
-high-throughput delivery rather than routing every message through a generic durable
-execution mechanism.
+### hands-server
 
-## Reliable execution
+- WebSocket listener
+- Connection runtime
+- Protocol dispatch
+- Channel fan-out
+- Heartbeats and idle detection
+- Graceful shutdown
+- Metrics and traces
 
-A mature messaging platform will likely need reliable execution for work surrounding
-the realtime data plane: retries, cleanup, webhook delivery, reconciliation, delayed
-operations, provisioning, or other work that must survive process failure.
+### hands-storage
 
-Hands needs this capability whether it is provided by Geff or another implementation.
+Initial interfaces for:
 
-Geff is a natural candidate because it is an independent runtime for this class of
-problem. Hands must not, however, depend on Geff as part of its public product identity
-or push messaging-specific semantics into Geff.
+- Short-term message history
+- Cursor-based replay
+- Session recovery metadata
 
-## Durable history and replay
+The prototype may begin with memory-backed storage and add a durable adapter only when required by the selected semantics.
 
-If Hands provides retained messages or replay, it needs a durable ordered history:
+### hands-controller
 
-```text
-append -> persist -> order -> retain -> replay
-```
+Reserved for Hands-specific multi-node management. It should remain minimal or empty during the single-node phase.
 
-This is a different primitive from reliable execution.
+Future responsibilities may include:
 
-Hands should initially use existing storage infrastructure rather than prematurely
-building a specialized log or storage engine. If real workloads eventually demonstrate
-requirements that existing infrastructure cannot satisfy, the durable-log subsystem
-may deserve separate architectural treatment.
+- Node membership
+- Connection and channel placement
+- Cluster health
+- Routing configuration
+- Capacity balancing
 
-## Distributed routing and membership
+These are product-specific responsibilities and should not be moved wholesale into FauxPass.
 
-With multiple nodes, Hands must locate subscribers and route publications across the
-cluster.
+## 4. Delivery semantics to define
 
-This introduces concerns such as:
+Before implementation stabilizes, specify:
 
-- node membership
-- failure detection
-- connection ownership
-- channel or partition ownership
-- topology changes
-- routing and rebalancing
+- Whether publish acknowledgement means accepted, sequenced, persisted, or delivered.
+- Ordering scope: connection, channel, publisher, or none.
+- Replay retention and cursor validity.
+- Duplicate delivery behavior after reconnect.
+- Slow-consumer handling.
+- Maximum message and buffer sizes.
+- Authorization evaluation points.
 
-These are reusable distributed-systems primitives, but should remain internal to Hands
-unless independent use cases and differentiated requirements justify extraction.
+## 5. Single-node first
 
-## Ephemeral distributed state
+The first prototype includes:
 
-Presence and connection metadata are rapidly changing and often ephemeral. Their
-semantics differ from durable message history.
+- Authenticated WebSocket sessions
+- Channels
+- Publish and subscribe
+- Per-channel sequencing, if selected
+- Replay cursor support
+- Heartbeats
+- Reconnection metadata
+- Bounded buffers and explicit disconnect policy
 
-Hands will eventually need clear rules for heartbeats, expiry, disconnects, reconnects,
-node failure, and state propagation.
+No distributed consensus or cross-node routing should be introduced in this phase.
 
-## Product boundaries
+## 6. Multi-node direction
 
-When Hands needs a new subsystem, ask:
+Later distribution may require:
 
-1. Is this fundamentally realtime messaging?
-2. Is Hands rebuilding a general infrastructure capability?
-3. Do independent systems need the same semantics?
-4. Is existing infrastructure already sufficient?
+- Connection ownership
+- Cross-node fan-out
+- Channel membership indexes
+- Message persistence
+- Subscription reconstruction
+- Node failure detection
+- Hot-channel mitigation
+- Regional routing
 
-A capability should become a separate primitive or product only when real requirements
-demonstrate that the abstraction is independently useful.
+The exact design must follow measured workload and validated product requirements.
 
-## Initial data plane
+## 7. Geff boundary
 
-The first useful system should establish a simple path:
+Geff may later execute durable asynchronous work around Hands:
 
-```text
-Publisher -> Hands -> Channel -> Connected Subscriber
-```
+- Webhooks
+- Audit processing
+- Usage aggregation
+- Delayed cleanup
+- Reconciliation
 
-The design should answer a few questions before accumulating features:
+Geff must not process heartbeats, route every message, maintain live subscriptions, or determine immediate connection ownership.
 
-- What does successful publish mean?
-- When can messages be lost?
-- What ordering, if any, is guaranteed?
-- How are slow consumers handled?
-- How does routing work across multiple nodes?
-- Which state is ephemeral and which state must be durable?
+## 8. External management boundary
 
-These guarantees should be explicit rather than implied by implementation details.
+Hands has no data-plane dependency on an external control plane. FauxPass may eventually be one consumer of generic management interfaces. An external manager may manage:
 
-## Design principles
+- Organizations, projects, and environments
+- Hands deployment intent
+- Region selection
+- Versions and configuration rollout
+- Cluster inventory
+- Usage metering
 
-1. Keep the realtime path lightweight.
-2. Make delivery semantics explicit.
-3. Separate ephemeral connection state from durable state.
-4. Keep reliable background execution separate from realtime transport.
-5. Design for horizontal distribution without requiring it on day one.
-6. Prefer existing infrastructure until workloads justify specialized primitives.
-7. Extract reusable infrastructure only after independent use cases validate it.
-8. Keep Hands viable as a standalone product regardless of its internal dependencies.
+Hands retains ownership of connection, channel, routing, replay, and cluster-specific semantics. No external control-plane dependency is required now.
+
+## Workspace naming
+
+Workspace directories use concise local names such as `crates/core` and `crates/server`. Cargo package names remain project-prefixed, such as `hands-core` and `hands-server`, so published crates and dependency graphs remain unambiguous. The server package exposes the `hands` executable.

@@ -1,80 +1,87 @@
-# Roadmap
+# Hands Roadmap
 
-Hands is pre-alpha. The immediate objective is to learn from a working realtime
-messaging system before committing to a broad platform architecture.
+Detailed prototype sequencing, semantic decisions, experiments, and learning outputs are defined in [implementation-plan.md](implementation-plan.md).
 
-## Phase 0 — Define the contract
+Hands remains a bounded design and prototype project until Geff reaches its first usable release.
 
-- Define the initial publish/subscribe model.
-- Define channel semantics.
-- Define the first client protocol.
-- Specify initial delivery and ordering guarantees.
-- Decide what successful publish acknowledges.
-- Establish implementation and module boundaries.
+## Phase 0 — Product and protocol semantics
 
-## Phase 1 — Single-node messaging
+### Work
 
-Build the smallest end-to-end realtime system.
+- Select the initial user and workload wedge.
+- Define publish acknowledgement semantics.
+- Define delivery and duplicate behavior.
+- Define ordering scope.
+- Define reconnection and replay behavior.
+- Define slow-consumer policy.
+- Define protocol versioning.
 
-- Accept client connections.
-- Allow clients to subscribe to channels.
-- Accept published messages.
-- Route messages to connected subscribers.
-- Handle disconnects and slow consumers safely.
-- Add protocol and load tests.
+### Exit criteria
 
-Success means multiple clients can connect, subscribe, publish, and receive messages
-through one Hands node with clearly documented semantics.
+- A client can predict what each acknowledgement and cursor means.
+- Failure and reconnect behavior is documented.
+- The first prototype has a narrow target workload.
 
-## Phase 2 — Operability
+## Phase 1 — Single-node prototype
 
-- Add structured observability.
-- Expose connection and message-flow metrics.
-- Add graceful shutdown and connection draining.
-- Establish resource limits and backpressure behavior.
-- Benchmark latency, throughput, and memory use.
+### Work
 
-## Phase 3 — Multi-node routing
+- WebSocket server.
+- Authentication interface.
+- Connection lifecycle and heartbeats.
+- Channel subscribe and unsubscribe.
+- Publish and fan-out.
+- Sequence and replay support.
+- Bounded connection buffers.
+- Structured logs, metrics, and traces.
 
-- Define node membership and routing strategy.
-- Route publications to subscribers connected to other nodes.
-- Define behavior during node failure and topology changes.
-- Test partitions, reconnects, and rolling deployments.
+### Exit criteria
 
-## Phase 4 — Durable capabilities
+- A client can connect, authenticate, subscribe, publish, disconnect, reconnect, and replay.
+- Slow consumers exhibit documented bounded behavior.
 
-Add durability only where the product semantics require it.
+## Phase 2 — Measurement
 
-- Identify operations that require reliable background execution.
-- Use Geff or another reliable-execution implementation rather than coupling that
-  machinery to the realtime data plane.
-- Introduce message history/replay using existing storage if product requirements
-  demand it.
-- Define retention and replay semantics explicitly.
-- Keep reliable execution and durable history conceptually separate.
+### Work
 
-## Phase 5 — Platform capabilities
+- Benchmark connection memory.
+- Benchmark fan-out across channel sizes.
+- Measure publish latency and throughput.
+- Test reconnect storms.
+- Test hot channels and slow consumers.
+- Record protocol and API friction from a realistic sample application.
 
-Driven by actual usage, consider:
+### Exit criteria
 
-- authentication and authorization policies
-- presence
-- message history and replay
-- stronger delivery modes
-- webhooks
-- SDKs
-- administrative APIs and tooling
-- tenant quotas and rate limiting
+- Resource costs and major bottlenecks are understood.
+- There is evidence supporting or rejecting the initial wedge.
 
-Each capability should come with an explicit operational and delivery model rather than
-being added solely for feature parity with existing messaging platforms.
+## Development gate
 
-## Primitive discovery
+Do not begin full multi-node development until:
 
-Hands can expose infrastructure problems that are useful beyond realtime messaging,
-including reliable execution, durable logs, distributed membership, ephemeral state,
-and distributed rate limiting.
+- Geff has a usable release or stable maintenance rhythm.
+- Hands semantics have survived prototype use.
+- A real workload requires distribution.
 
-These should be treated as discovery opportunities, not an instruction to create more
-projects. Extraction should happen only when multiple independent use cases and real
-workload requirements justify it.
+## Phase 3 — Multi-node design
+
+Potential work, activated only after the gate:
+
+- Connection ownership.
+- Cross-node fan-out.
+- Membership and failure detection.
+- Replay persistence.
+- Channel placement.
+- Capacity balancing.
+- Hands-specific controller.
+
+## Phase 4 — Operational distribution
+
+Potential work:
+
+- Self-hosted packaging.
+- Cluster upgrade process.
+- Security review.
+- Client SDK expansion.
+- Optional FauxPass integration at the management boundary.
